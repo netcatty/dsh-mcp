@@ -21,7 +21,8 @@ test('events append as JSONL and come back newest first', () => {
   assert.equal(events[0].action, 'call');
   assert.equal(events[1].server, 'a');
   assert.ok(events[1].at);
-  assert.equal(statSync(auditPath()).mode & 0o777, 0o600);
+  // Windows 的 stat.mode 不保留 POSIX 的 0600（chmod 仅映射只读位），只在 POSIX 上断言。
+  if (process.platform !== 'win32') assert.equal(statSync(auditPath()).mode & 0o777, 0o600);
 });
 
 test('filters by server and action, and honours the limit', () => {

@@ -61,7 +61,7 @@ function fakeResponse() {
   return { status: 0, body: '', writeHead(status) { this.status = status; }, end(body) { this.body = body; } };
 }
 
-test('API routes require the owner Peer on hosts that pass one', async () => {
+test('API routes trust only the owner Peer on hosts that pass one, regardless of transport origin', async () => {
   const host = createFakeHost();
   await apply(host.ctx, { settingsPath: settingsPath(), servers: [] });
   const handler = host.routes.get('/api/mcp/status');
@@ -75,6 +75,27 @@ test('API routes require the owner Peer on hosts that pass one', async () => {
   const permitted = fakeResponse();
   await handler(req, permitted, { principal: { kind: 'owner' } });
   assert.equal(permitted.status, 200);
+
+  // rc.4 已完成准入；非回环、没有 Origin 的已认证 owner 请求不能再次被旧来源检查拦下。
+  const remote = { method: 'GET', socket: { remoteAddress: '100.64.0.5' }, headers: { host: 'dsh.example:3000' } };
+  const remoteDenied = fakeResponse();
+  await handler(remote, remoteDenied, { principal: { kind: 'device' } });
+  assert.equal(remoteDenied.status, 403);
+  const remoteOwner = fakeResponse();
+  await handler(remote, remoteOwner, { principal: { kind: 'owner' } });
+  assert.equal(remoteOwner.status, 200);
+
+  const post = host.routes.get('/api/mcp/prompts');
+  assert.ok(post, 'prompts POST route must be registered');
+  const postReq = {
+    method: 'POST',
+    socket: { remoteAddress: '100.64.0.5' },
+    headers: { host: 'dsh.example:3000', 'content-type': 'application/json' },
+    async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ server: 'fake' })); },
+  };
+  const postOwner = fakeResponse();
+  await post(postReq, postOwner, { principal: { kind: 'owner' } });
+  assert.equal(postOwner.status, 200, 'postRoute must not re-run the legacy source check');
 });
 
 test('activation narrows the per-Agent restriction and the guard follows it', async () => {

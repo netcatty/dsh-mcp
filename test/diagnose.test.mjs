@@ -1,12 +1,53 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, delimiter, join } from 'node:path';
 import { diagnose, resolveCommand } from '../lib/diagnose.js';
 
 test('resolveCommand finds a PATH binary and rejects a missing one', () => {
-  assert.ok(resolveCommand('node')?.endsWith('node'));
+  const node = resolveCommand('node');
+  assert.ok(node);
+  if (process.platform === 'win32') {
+    assert.match(basename(node).toLowerCase(), /^node\.(exe|cmd|bat|com)$/);
+    const npm = resolveCommand('npm');
+    assert.ok(npm, 'a PATH command whose real file carries a PATHEXT suffix must be found');
+    assert.match(basename(npm).toLowerCase(), /^npm\.(exe|cmd|bat|com)$/);
+    assert.equal(resolveCommand(basename(node)), node);
+  } else {
+    assert.ok(node.endsWith('node'));
+  }
   assert.equal(resolveCommand('definitely-not-a-real-command-xyz'), null);
   assert.equal(resolveCommand('/definitely/missing/binary'), null);
   assert.equal(resolveCommand(''), null);
+});
+
+test('Windows PATHEXT executables win over extensionless scripts in earlier PATH directories', { skip: process.platform !== 'win32' }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-mcp-pathext-'));
+  const first = join(root, 'first');
+  const second = join(root, 'second');
+  mkdirSync(first);
+  mkdirSync(second);
+  // 模拟 Node 安装目录：前序目录同时有给 POSIX shell 用的无后缀脚本和 npm.cmd。
+  writeFileSync(join(first, 'dshprobe'), '#!/bin/sh\necho posix-shim\n');
+  writeFileSync(join(first, 'bareonly'), '#!/bin/sh\necho bare-fallback\n');
+  writeFileSync(join(second, 'dshprobe.cmd'), '@echo off\r\necho windows-command\r\n');
+  const previousPath = process.env.PATH;
+  const previousExt = process.env.PATHEXT;
+  try {
+    process.env.PATH = [first, second].join(delimiter);
+    process.env.PATHEXT = '.CMD;.EXE';
+    const resolved = resolveCommand('dshprobe');
+    assert.equal(resolved?.toLowerCase(), join(second, 'dshprobe.CMD').toLowerCase());
+    assert.equal(resolved?.toLowerCase().endsWith('.cmd'), true);
+    assert.equal(resolveCommand('bareonly'), join(first, 'bareonly'), '只有在所有 PATHEXT 候选都缺失时才回退无后缀文件');
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+    if (previousExt === undefined) delete process.env.PATHEXT;
+    else process.env.PATHEXT = previousExt;
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('stdio diagnosis reports a missing command', async () => {

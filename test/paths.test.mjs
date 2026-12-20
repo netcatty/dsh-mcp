@@ -32,7 +32,8 @@ test('home-root files move into the app directory once', () => {
 
   // Idempotent: a second run has nothing left to move.
   assert.deepEqual(migrateLegacy(), []);
-  assert.equal(statSync(settingsPath()).mode & 0o777, 0o600);
+  // Windows 的 stat.mode 不保留 POSIX 的 0600，只在 POSIX 上断言。
+  if (process.platform !== 'win32') assert.equal(statSync(settingsPath()).mode & 0o777, 0o600);
 });
 
 test('a 0.2.0 dsh-mcp directory is drained and removed', () => {
