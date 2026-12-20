@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createVisibility, parsePublicName, publicNameFor } from '../lib/visibility.js';
+import { createVisibility, hostTools, parsePublicName, publicNameFor } from '../lib/visibility.js';
 import { createFakeHost } from './harness.mjs';
 
 const TOOLS = [
@@ -23,6 +23,14 @@ test('public names round-trip', () => {
   assert.equal(publicNameFor('srv', 'do'), 'mcp__srv__do');
   assert.deepEqual(parsePublicName('mcp__srv__do'), { server: 'srv', tool: 'do' });
   assert.equal(parsePublicName('bash'), null);
+});
+
+test('hostTools reads 0.3.0 getAll and legacy fallbacks', () => {
+  const defs = [{ name: 'mcp__alpha__read', description: 'read a doc' }];
+  assert.equal(hostTools({ getAll: () => defs }).get('mcp__alpha__read')?.description, 'read a doc');
+  assert.equal(hostTools({ definitions: () => defs }).size, 1);
+  assert.equal(hostTools({ view: () => ({ visible: new Map([['mcp__alpha__read', defs[0]]]) }) }).size, 1);
+  assert.equal(hostTools({}).size, 0);
 });
 
 test('every MCP tool starts hidden; activation exposes only the requested one', () => {

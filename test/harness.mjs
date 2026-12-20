@@ -8,6 +8,7 @@ export function createFakeHost({ tools = [], agents: agentCount = 1, workspaces 
   const guards = [];
   const restrictions = new Map();
   const handlers = {};
+  const routes = new Map();
   const commands = [];
   const effects = [];
   const loaderStore = {};
@@ -60,6 +61,14 @@ export function createFakeHost({ tools = [], agents: agentCount = 1, workspaces 
       if (!Array.isArray(deps)) return;
       if (deps.includes('agents')) callback(agentCtx);
       if (deps.includes('workspaceRegistry')) callback({ workspaceRegistry: { list: () => workspaces } });
+      if (deps.includes('webServer')) callback({
+        webServer: {
+          register(route) {
+            routes.set(route.path, route.handler);
+            return () => routes.delete(route.path);
+          },
+        },
+      });
     },
     get(name) {
       return name === 'commands' ? { register: (value) => { commands.push(value); } } : undefined;
@@ -79,6 +88,9 @@ export function createFakeHost({ tools = [], agents: agentCount = 1, workspaces 
       },
       view() {
         return { visible: new Map(hostTools), knownNames: new Set(hostTools.keys()), restrictableNames: new Set(hostTools.keys()) };
+      },
+      getAll() {
+        return [...hostTools.values()];
       },
       async execute({ calls, signal }) {
         // The real registry settles a BATCH of model calls: `{calls, signal}`.
@@ -147,6 +159,7 @@ export function createFakeHost({ tools = [], agents: agentCount = 1, workspaces 
     commands,
     loaderCalls,
     handlers,
+    routes,
     dispose() {
       for (const dispose of effects) dispose?.();
       handlers.dispose?.();

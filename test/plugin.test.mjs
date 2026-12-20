@@ -54,6 +54,27 @@ test('provisions one official client row per server and hides its tools by defau
   const search = await definition.execute({ action: 'search', query: 'echo' }, { agent: host.agents[0] });
   assert.match(search.text, /fake\/echo/);
   host.dispose();
+  assert.ok(host.loaderCalls.some((call) => call[0] === 'remove' && call[1] === 'dshmcp-fake'), 'plugin unload must remove provisioned rows');
+});
+
+function fakeResponse() {
+  return { status: 0, body: '', writeHead(status) { this.status = status; }, end(body) { this.body = body; } };
+}
+
+test('API routes require the owner Peer on hosts that pass one', async () => {
+  const host = createFakeHost();
+  await apply(host.ctx, { settingsPath: settingsPath(), servers: [] });
+  const handler = host.routes.get('/api/mcp/status');
+  assert.ok(handler, 'status route must be registered');
+  const req = { method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:3000' } };
+
+  const denied = fakeResponse();
+  await handler(req, denied, { principal: { kind: 'device' } });
+  assert.equal(denied.status, 403);
+
+  const permitted = fakeResponse();
+  await handler(req, permitted, { principal: { kind: 'owner' } });
+  assert.equal(permitted.status, 200);
 });
 
 test('activation narrows the per-Agent restriction and the guard follows it', async () => {

@@ -189,7 +189,7 @@ what edits configuration.
 
 Toggle「在侧边栏显示」in the settings page (stored in `settings.json` above),
 or set `showInSidebar: true` on the `mcp` row. The
-settings section and the 内置插件 tab are always registered.
+The settings section is always registered, and the legacy 内置插件 tab remains for older hosts.
 
 ## OAuth
 
